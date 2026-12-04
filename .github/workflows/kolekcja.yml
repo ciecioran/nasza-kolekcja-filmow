@@ -3,6 +3,9 @@ name: Dodaj / usuń film, odśwież oceny
 on:
   issues:
     types: [opened, edited, reopened]
+  schedule:
+    - cron: '17 4 1 * *'   # 1. dnia każdego miesiąca ok. 5:17 czasu polskiego: odświeżenie ocen
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,8 +19,9 @@ jobs:
   kolekcja:
     # zgłoszenia tylko od właściciela repozytorium i współpracowników
     if: >-
+      github.event_name != 'issues' || (
       (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'COLLABORATOR' || github.event.issue.author_association == 'MEMBER') &&
-      (contains(github.event.issue.labels.*.name, 'dodaj-film') || contains(github.event.issue.labels.*.name, 'usun-film') || contains(github.event.issue.labels.*.name, 'odswiez-oceny'))
+      (contains(github.event.issue.labels.*.name, 'dodaj-film') || contains(github.event.issue.labels.*.name, 'usun-film') || contains(github.event.issue.labels.*.name, 'odswiez-oceny')))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,6 +31,7 @@ jobs:
       - name: Zmień kolekcję
         id: run
         env:
+          MODE: ${{ github.event_name != 'issues' && 'refresh' || '' }}
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
           OMDB_KEY: ${{ secrets.OMDB_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -42,5 +47,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add filmy.json kolekcja.xlsx meta.json p
-          git diff --cached --quiet || git commit -m "Kolekcja: zmiana ze zgłoszenia #${{ github.event.issue.number }}"
+          git diff --cached --quiet || git commit -m "Kolekcja: ${{ github.event_name == 'issues' && format('zmiana ze zgłoszenia #{0}', github.event.issue.number) || 'comiesięczne odświeżenie ocen' }}"
           git push
