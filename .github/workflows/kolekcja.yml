@@ -1,0 +1,46 @@
+name: Dodaj / usuń film
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: kolekcja
+  cancel-in-progress: false
+
+jobs:
+  kolekcja:
+    # tylko właściciel repozytorium i współpracownicy, nie obce osoby
+    if: >-
+      (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'COLLABORATOR' || github.event.issue.author_association == 'MEMBER') &&
+      (contains(github.event.issue.labels.*.name, 'dodaj-film') || contains(github.event.issue.labels.*.name, 'usun-film'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Zmień kolekcję
+        id: run
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          OMDB_KEY: ${{ secrets.OMDB_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+        run: python3 .github/scripts/kolekcja.py
+      - name: Excel i zapis
+        if: steps.run.outputs.changed == 'true'
+        run: |
+          pip install --quiet openpyxl
+          python3 .github/scripts/excel.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add filmy.json kolekcja.xlsx p
+          git commit -m "Kolekcja: zmiana ze zgłoszenia #${{ github.event.issue.number }}"
+          git push

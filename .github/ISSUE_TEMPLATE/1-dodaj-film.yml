@@ -1,0 +1,43 @@
+name: Dodaj film
+description: Dopisz nową płytę do kolekcji. Plakat, oceny, wiek, zwiastun i czas trwania uzupełnią się same.
+title: "Dodaj film"
+labels: ["dodaj-film"]
+body:
+  - type: input
+    attributes:
+      label: Tytuł
+      description: Polski albo oryginalny, jak wolisz.
+      placeholder: np. Diuna
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Rok produkcji (jeśli wiesz)
+      description: Pomaga, gdy jest kilka filmów o tym samym tytule.
+      placeholder: np. 2021
+  - type: dropdown
+    attributes:
+      label: Nośnik
+      options:
+        - Blu-ray
+        - DVD
+        - Inne
+      default: 0
+    validations:
+      required: true
+  - type: checkboxes
+    attributes:
+      label: Wersja polska
+      options:
+        - label: napisy
+        - label: lektor
+        - label: dubbing
+  - type: input
+    attributes:
+      label: Sezony (tylko seriale, np. 1 albo 1-3)
+      description: Puste = wszystkie sezony.
+  - type: input
+    attributes:
+      label: Link do IMDb (jeśli wiesz)
+      description: Najpewniejszy sposób, żeby trafić we właściwy film.
+      placeholder: https://www.imdb.com/title/tt...

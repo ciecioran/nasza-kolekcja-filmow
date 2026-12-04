@@ -1,0 +1,11 @@
+name: Usuń film
+description: Usuń tytuł z kolekcji (np. pomyłka albo płyta oddana).
+title: "Usuń film"
+labels: ["usun-film"]
+body:
+  - type: input
+    attributes:
+      label: Tytuł (tak jak na stronie)
+      placeholder: np. Diuna
+    validations:
+      required: true

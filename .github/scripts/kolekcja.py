@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Dodawanie i usuwanie filmów z kolekcji na podstawie zgłoszenia (issue) z formularza.
+
+Uruchamiane przez GitHub Actions. Zmienne środowiskowe:
+  TMDB_KEY  - klucz API TMDB (v3)
+  OMDB_KEY  - klucz OMDb (opcjonalnie: oceny IMDb/Metacritic/RT)
+  GITHUB_TOKEN, GITHUB_REPOSITORY, ISSUE_NUMBER, ISSUE_BODY, ISSUE_LABELS
+"""
+import json, os, re, sys, unicodedata, urllib.parse, urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DATA = os.path.join(ROOT, 'filmy.json')
+SITE = 'https://ciecioran.github.io/nasza-kolekcja-filmow/'
+TMDB_KEY = os.environ.get('TMDB_KEY', '').strip()
+OMDB_KEY = os.environ.get('OMDB_KEY', '').strip()
+
+GENRES = {'Action': ['Akcja'], 'Adventure': ['Przygodowy'], 'Animation': ['Animacja'], 'Comedy': ['Komedia'],
+          'Crime': ['Kryminał'], 'Documentary': ['Dokumentalny'], 'Drama': ['Dramat'], 'Family': ['Familijny'],
+          'Fantasy': ['Fantasy'], 'History': ['Historyczny'], 'Horror': ['Horror'], 'Music': ['Musical'],
+          'Mystery': ['Thriller'], 'Romance': ['Romans'], 'Science Fiction': ['Sci-Fi'], 'Thriller': ['Thriller'],
+          'War': ['Wojenny'], 'Western': ['Western'], 'Action & Adventure': ['Akcja', 'Przygodowy'],
+          'Kids': ['Familijny'], 'Sci-Fi & Fantasy': ['Sci-Fi', 'Fantasy'], 'War & Politics': ['Wojenny'],
+          'Soap': ['Obyczajowy']}
+GB = {'U': 0, 'PG': 7, '12': 12, '12A': 12, '15': 15, '18': 18}
+
+
+def get(url, params=None):
+    if params:
+        url += ('&' if '?' in url else '?') + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={'User-Agent': 'nasza-kolekcja-filmow', 'Accept': 'application/json'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()
+
+
+def tmdb(path, **params):
+    params['api_key'] = TMDB_KEY
+    return json.loads(get('https://api.themoviedb.org/3/' + path, params))
+
+
+def gh(method, path, body=None):
+    req = urllib.request.Request('https://api.github.com/repos/%s/%s' % (os.environ['GITHUB_REPOSITORY'], path),
+                                 data=json.dumps(body).encode() if body is not None else None, method=method,
+                                 headers={'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN'],
+                                          'Accept': 'application/vnd.github+json', 'User-Agent': 'nasza-kolekcja-filmow'})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read()
+
+
+def reply(text, close=False):
+    n = os.environ['ISSUE_NUMBER']
+    gh('POST', 'issues/%s/comments' % n, {'body': text})
+    if close:
+        gh('PATCH', 'issues/%s' % n, {'state': 'closed', 'state_reason': 'completed'})
+
+
+def form(body):
+    out = {}
+    for m in re.finditer(r'^###\s+(.+?)\s*\n(.*?)(?=^###\s|\Z)', body or '', flags=re.M | re.S):
+        v = m.group(2).strip()
+        out[m.group(1).strip()] = '' if v == '_No response_' else v
+    return out
+
+
+def norm(s):
+    s = unicodedata.normalize('NFD', str(s).lower().replace('ł', 'l'))
+    s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
+    return ' '.join(re.sub(r'[^a-z0-9]+', ' ', s).split())
+
+
+def load():
+    with open(DATA, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def save(d):
+    with open(DATA, 'w', encoding='utf-8') as f:
+        f.write('[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False) for r in d) + '\n]\n')
+
+
+def age_from(certs):
+    """certs: dict kraj -> lista oznaczeń. Zwraca (wiek, źródło)."""
+    for c in certs.get('PL', []):
+        c = c.strip().lower()
+        if c in ('b.o.', 'bo', 'al', 'bez ograniczeń'):
+            return 0, 'PL'
+        m = re.match(r'^(\d+)\+?$', c)
+        if m:
+            return int(m.group(1)), 'PL'
+    for c in certs.get('DE', []):
+        m = re.match(r'^(\d+)$', c.strip())
+        if m:
+            return int(m.group(1)), 'DE'
+    for c in certs.get('GB', []):
+        if c.strip().upper() in GB:
+            return GB[c.strip().upper()], 'UK'
+    return None, None
+
+
+def parse_seasons(s):
+    m = re.match(r'^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*$', s or '')
+    return (int(m.group(1)), int(m.group(2) or m.group(1))) if m else None
+
+
+def find(title, year, imdb):
+    if imdb:
+        tt = re.search(r'tt\d+', imdb)
+        if tt:
+            f = tmdb('find/' + tt.group(0), external_source='imdb_id')
+            if f.get('movie_results'):
+                return 'movie', f['movie_results'][0]['id']
+            if f.get('tv_results'):
+                return 'tv', f['tv_results'][0]['id']
+    res = []
+    for lang in ('pl-PL', 'en-US'):
+        r = tmdb('search/multi', query=title, language=lang, include_adult='false')
+        res = [x for x in r.get('results', []) if x.get('media_type') in ('movie', 'tv')]
+        if res:
+            break
+    if not res:
+        return None
+    if year:
+        def yr(x):
+            return (x.get('release_date') or x.get('first_air_date') or '')[:4]
+        exact = [x for x in res if yr(x) == str(year)]
+        near = [x for x in res if yr(x).isdigit() and abs(int(yr(x)) - int(year)) <= 1]
+        res = exact or near or res
+    nt = norm(title)
+    best = sorted(res, key=lambda x: (-(norm(x.get('title') or x.get('name') or '') == nt or
+                                        norm(x.get('original_title') or x.get('original_name') or '') == nt),
+                                      -x.get('popularity', 0)))[0]
+    return best['media_type'], best['id']
+
+
+def add(f):
+    title = f.get('Tytuł', '').strip()
+    year = re.sub(r'\D', '', f.get('Rok produkcji (jeśli wiesz)', ''))[:4]
+    imdb = f.get('Link do IMDb (jeśli wiesz)', '')
+    nosnik = f.get('Nośnik', '').strip() or 'Inne'
+    wer = ' '.join(re.findall(r'-\s*\[[xX]\]\s*(\w+)', f.get('Wersja polska', '')))
+    seasons = parse_seasons(f.get('Sezony (tylko seriale, np. 1 albo 1-3)', ''))
+    if not title and not imdb:
+        reply('Nie widzę tytułu. Wpisz tytuł w zgłoszeniu (edytuj je), a spróbuję jeszcze raz.')
+        return False
+    hit = find(title, year, imdb)
+    if not hit:
+        reply('Nie znalazłem „%s” w bazie TMDB. Sprawdź pisownię albo dodaj link do IMDb (edytuj zgłoszenie), '
+              'a spróbuję jeszcze raz.' % title)
+        return False
+    kind, tid = hit
+    extra = 'external_ids,videos,credits,' + ('release_dates' if kind == 'movie' else 'content_ratings')
+    pl = tmdb('%s/%s' % (kind, tid), language='pl-PL', append_to_response=extra, include_video_language='pl,en,null')
+    en = tmdb('%s/%s' % (kind, tid), language='en-US')
+    tt = (pl.get('external_ids') or {}).get('imdb_id') or pl.get('imdb_id') or ''
+    rec = {}
+    if kind == 'movie':
+        rec['dir'] = ', '.join(c['name'] for c in pl.get('credits', {}).get('crew', []) if c.get('job') == 'Director')
+        rec['pl'] = pl.get('title') or en.get('title')
+        rec['en'] = en.get('title') or pl.get('original_title')
+        rec['t'] = 'Film'
+        rec['y'] = int((pl.get('release_date') or '0')[:4] or 0) or (int(year) if year else '')
+    else:
+        rec['dir'] = ', '.join(c['name'] for c in pl.get('created_by', []))
+        rec['pl'] = pl.get('name') or en.get('name')
+        rec['en'] = en.get('name') or pl.get('original_name')
+        rec['t'] = 'Serial'
+        rec['y'] = int((pl.get('first_air_date') or '0')[:4] or 0) or (int(year) if year else '')
+    g = []
+    for x in en.get('genres', []):
+        for y in GENRES.get(x['name'], []):
+            if y not in g:
+                g.append(y)
+    rec['g'] = ', '.join(g[:3])
+    if year and kind == 'movie':
+        rec['y'] = int(year)  # rok podany przez Was ma pierwszeństwo
+    rec['n'] = nosnik if nosnik in ('Blu-ray', 'DVD') else 'Inne'
+    rec['o'] = 'tak' if (pl.get('original_language') == 'pl') else ''
+    rec['s'] = 'tak' if 'napisy' in wer else ''
+    rec['l'] = 'tak' if 'lektor' in wer else ''
+    rec['d'] = 'tak' if 'dubbing' in wer else ''
+    if tt:
+        rec['tt'] = tt
+    # oceny z OMDb
+    if tt and OMDB_KEY:
+        try:
+            o = json.loads(get('https://www.omdbapi.com/', {'i': tt, 'apikey': OMDB_KEY}))
+            if o.get('imdbRating') not in (None, 'N/A'):
+                rec['ir'] = o['imdbRating']
+            for r in o.get('Ratings', []):
+                if r.get('Source') == 'Rotten Tomatoes':
+                    rec['rt'] = r['Value']
+            if o.get('Metascore') not in (None, 'N/A'):
+                rec['mc'] = o['Metascore']
+        except Exception as e:  # oceny są dodatkiem
+            print('OMDb:', e)
+    # wiek
+    certs = {}
+    if kind == 'movie':
+        for c in pl.get('release_dates', {}).get('results', []):
+            certs[c['iso_3166_1']] = [x.get('certification', '') for x in c.get('release_dates', []) if x.get('certification')]
+    else:
+        for c in pl.get('content_ratings', {}).get('results', []):
+            if c.get('rating'):
+                certs[c['iso_3166_1']] = [c['rating']]
+    a, src = age_from(certs)
+    if a is not None:
+        rec['age'], rec['as'] = a, src
+    # zwiastun
+    vids = [v for v in pl.get('videos', {}).get('results', []) if v.get('site') == 'YouTube' and v.get('type') in ('Trailer', 'Teaser')]
+    vids.sort(key=lambda v: -((100 if v.get('iso_639_1') == 'pl' else 50 if v.get('iso_639_1') == 'en' else 0) +
+                              (20 if v['type'] == 'Trailer' else 10) + (5 if v.get('official') else 0)))
+    if vids:
+        rec['tr'], rec['trl'] = vids[0]['key'], vids[0].get('iso_639_1') or ''
+    # długość / sezony
+    if kind == 'movie':
+        if pl.get('runtime'):
+            rec['min'] = pl['runtime']
+    else:
+        ss = []
+        for s in pl.get('seasons', []):
+            n = s.get('season_number')
+            if not n or (seasons and not seasons[0] <= n <= seasons[1]):
+                continue
+            sd = tmdb('tv/%s/season/%s' % (tid, n))
+            eps = sd.get('episodes', [])
+            if not eps:
+                continue
+            rts = [e['runtime'] for e in eps if e.get('runtime')]
+            ss.append([n, len(eps), round(sum(rts) / len(rts)) if rts else 0, sum(rts), (s.get('air_date') or '')[:4]])
+        if ss:
+            rec['ss'] = ss
+            if seasons:
+                a1, a2 = ss[0][0], ss[-1][0]
+                if a1 == a2:
+                    rec['pl'] += ': Sezon %d' % a1
+                    rec['en'] += ': Season %d' % a1
+                else:
+                    rec['pl'] += ': Sezony %d-%d' % (a1, a2)
+                    rec['en'] += ': Seasons %d-%d' % (a1, a2)
+                rec['y'] = int(ss[0][4]) if str(ss[0][4]).isdigit() else rec['y']
+    # plakat
+    if pl.get('poster_path') or en.get('poster_path'):
+        pid = tt or 'tmdb%s%s' % (kind[0], tid)
+        img = get('https://image.tmdb.org/t/p/w185' + (pl.get('poster_path') or en.get('poster_path')))
+        os.makedirs(os.path.join(ROOT, 'p'), exist_ok=True)
+        with open(os.path.join(ROOT, 'p', pid + '.jpg'), 'wb') as fh:
+            fh.write(img)
+        rec['p'] = 1
+        if not tt:
+            rec['pu'] = 'p/%s.jpg' % pid
+    d = load()
+    for r in d:
+        if norm(r.get('pl')) == norm(rec['pl']) and r.get('n') == rec['n']:
+            reply('**„%s” już jest w kolekcji** (%s, %s). Nic nie dodaję.' % (r['pl'], r.get('y', ''), r.get('n', '')), close=True)
+            return False
+    d.append(rec)
+    save(d)
+    lines = ['Dodane: **%s**' % rec['pl']]
+    if rec.get('en') and norm(rec['en']) != norm(rec['pl']):
+        lines.append('Tytuł oryginalny/angielski: %s' % rec['en'])
+    lines.append('Rok: %s · %s · %s · nośnik: %s' % (rec.get('y', '?'), rec['t'], rec.get('g') or 'gatunek nieznany', rec['n']))
+    lines.append('Od ilu lat: %s' % (('bez ograniczeń' if rec.get('age') == 0 else '%s+' % rec['age']) if 'age' in rec else 'brak oznaczenia'))
+    lines.append('IMDb: %s · plakat: %s · zwiastun: %s' % (rec.get('ir', 'brak'), 'tak' if rec.get('p') else 'brak', 'tak' if rec.get('tr') else 'brak'))
+    if tt:
+        lines.append('https://www.imdb.com/title/%s/' % tt)
+    lines.append('')
+    lines.append('Na stronie pojawi się za ok. minutę: %s' % SITE)
+    lines.append('Jeśli to nie ten film, załóż zgłoszenie „Usuń film” i dodaj go jeszcze raz z linkiem do IMDb.')
+    reply('\n'.join(lines), close=True)
+    return True
+
+
+def remove(f):
+    title = f.get('Tytuł (tak jak na stronie)', '').strip()
+    d = load()
+    nt = norm(title)
+    hits = [r for r in d if norm(r.get('pl')) == nt] or [r for r in d if norm(r.get('en')) == nt]
+    if len(hits) != 1:
+        cand = [r['pl'] for r in d if nt and nt in norm(r.get('pl', '') + ' ' + r.get('en', ''))][:10]
+        msg = 'Nie znalazłem dokładnie jednego tytułu „%s”.' % title
+        if cand:
+            msg += ' Pasujące: ' + '; '.join('„%s”' % c for c in cand) + '. Popraw tytuł w zgłoszeniu (edytuj je).'
+        reply(msg)
+        return False
+    r = hits[0]
+    d.remove(r)
+    save(d)
+    reply('Usunięte z kolekcji: **%s** (%s, %s). Strona zaktualizuje się za ok. minutę.' % (r['pl'], r.get('y', ''), r.get('n', '')), close=True)
+    return True
+
+
+def main():
+    labels = os.environ.get('ISSUE_LABELS', '')
+    f = form(os.environ.get('ISSUE_BODY', ''))
+    try:
+        if 'usun-film' in labels:
+            ok = remove(f)
+        elif 'dodaj-film' in labels:
+            if not TMDB_KEY:
+                reply('Brakuje klucza TMDB w ustawieniach repozytorium (sekret TMDB_KEY).')
+                ok = False
+            else:
+                ok = add(f)
+        else:
+            ok = False
+    except Exception as e:
+        reply('Coś poszło nie tak: `%s`. Spróbuj edytować zgłoszenie, żeby uruchomić je jeszcze raz.' % e)
+        raise
+    with open(os.environ.get('GITHUB_OUTPUT', os.devnull), 'a') as fh:
+        fh.write('changed=%s\n' % ('true' if ok else 'false'))
+
+
+if __name__ == '__main__':
+    main()
