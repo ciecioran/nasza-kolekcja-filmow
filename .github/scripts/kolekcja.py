@@ -53,6 +53,14 @@ def reply(text, close=False):
         gh('PATCH', 'issues/%s' % n, {'state': 'closed', 'state_reason': 'completed'})
 
 
+def line(v):
+    """Pierwsza niepusta linia (pola tekstowe w formularzu są jednoliniowe)."""
+    for x in (v or '').splitlines():
+        if x.strip():
+            return x.strip()
+    return ''
+
+
 def form(body):
     out = {}
     for m in re.finditer(r'^###\s+(.+?)\s*\n(.*?)(?=^###\s|\Z)', body or '', flags=re.M | re.S):
@@ -132,12 +140,12 @@ def find(title, year, imdb):
 
 
 def add(f):
-    title = f.get('Tytuł', '').strip()
-    year = re.sub(r'\D', '', f.get('Rok produkcji (jeśli wiesz)', ''))[:4]
-    imdb = f.get('Link do IMDb (jeśli wiesz)', '')
-    nosnik = f.get('Nośnik', '').strip() or 'Inne'
+    title = line(f.get('Tytuł', ''))
+    year = re.sub(r'\D', '', line(f.get('Rok produkcji (jeśli wiesz)', '')))[:4]
+    imdb = line(f.get('Link do IMDb (jeśli wiesz)', ''))
+    nosnik = line(f.get('Nośnik', '')) or 'Inne'
     wer = ' '.join(re.findall(r'-\s*\[[xX]\]\s*(\w+)', f.get('Wersja polska', '')))
-    seasons = parse_seasons(f.get('Sezony (tylko seriale, np. 1 albo 1-3)', ''))
+    seasons = parse_seasons(line(f.get('Sezony (tylko seriale, np. 1 albo 1-3)', '')))
     if not title and not imdb:
         reply('Nie widzę tytułu. Wpisz tytuł w zgłoszeniu (edytuj je), a spróbuję jeszcze raz.')
         return False
@@ -270,7 +278,7 @@ def add(f):
 
 
 def remove(f):
-    title = f.get('Tytuł (tak jak na stronie)', '').strip()
+    title = line(f.get('Tytuł (tak jak na stronie)', ''))
     d = load()
     nt = norm(title)
     hits = [r for r in d if norm(r.get('pl')) == nt] or [r for r in d if norm(r.get('en')) == nt]
