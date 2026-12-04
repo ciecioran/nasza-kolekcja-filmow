@@ -145,7 +145,7 @@ div.th{display:grid;place-items:center;color:#fff;font:800 18px Archivo,sans-ser
       <button class="clr" id="clr" aria-label="Wyczyść">×</button>
     </div>
     <div class="verdict" id="verdict" aria-live="polite"></div>
-    <button class="rndb" id="rndb" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></svg><span>Nie wiecie, co obejrzeć? <b>Wylosuj film</b></span></button>
+    <button class="rndb" id="rndb" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="15.5" cy="8.5" r="1.3" fill="currentColor" stroke="none"/><circle cx="8.5" cy="15.5" r="1.3" fill="currentColor" stroke="none"/></svg><span>Nie wiemy, co obejrzeć. <b>Wylosuj film</b></span></button>
   </div>
 </header>
 
@@ -186,7 +186,7 @@ div.th{display:grid;place-items:center;color:#fff;font:800 18px Archivo,sans-ser
     </section>
   </div>
 </main>
-<footer style="max-width:1100px;margin:0 auto;padding:24px 20px 40px;color:var(--mute);font-size:12px"><p class="flinks"><a href="https://github.com/ciecioran/nasza-kolekcja-filmow/issues/new?template=1-dodaj-film.yml" target="_blank" rel="noopener">+ Dodaj film</a><a href="https://github.com/ciecioran/nasza-kolekcja-filmow/issues/new?template=2-usun-film.yml" target="_blank" rel="noopener">Usuń film</a><a href="kolekcja.xlsx" download>Pobierz listę (Excel)</a></p>Prywatna strona domowa. Plakaty i oceny: IMDb, OMDb. Zwiastuny: YouTube, wybrane przez TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
+<footer style="max-width:1100px;margin:0 auto;padding:24px 20px 40px;color:var(--mute);font-size:12px"><p class="flinks"><a href="https://github.com/ciecioran/nasza-kolekcja-filmow/issues/new?template=1-dodaj-film.yml" target="_blank" rel="noopener">+ Dodaj film</a><a href="https://github.com/ciecioran/nasza-kolekcja-filmow/issues/new?template=2-usun-film.yml" target="_blank" rel="noopener">Usuń film</a><a href="https://github.com/ciecioran/nasza-kolekcja-filmow/issues/new?template=3-odswiez-oceny.yml" target="_blank" rel="noopener">Odśwież oceny</a><a href="kolekcja.xlsx" download>Pobierz listę (Excel)</a></p><p id="ocdate" style="margin:0 0 8px"></p>Prywatna strona domowa. Plakaty i oceny: IMDb, OMDb. Zwiastuny: YouTube, wybrane przez TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</footer>
 
 <dialog id="rdlg" class="sheet" aria-label="Losowanie filmu"><div class="shh"><h3>Co dziś obejrzymy?</h3><button class="x2" id="rx" aria-label="Zamknij">×</button></div>
 <div class="rbody">
@@ -406,6 +406,7 @@ $('rdlg').addEventListener('keydown',e=>{const p=e.target.closest&&e.target.clos
 for(const id of ['r_g','r_w','r_t','r_m','r_y1','r_y2','r_v','r_r'])$(id).addEventListener('change',()=>{rCount();$('rres').innerHTML='';$('rgo').textContent='Losuj'});
 $('rgo').addEventListener('click',rDraw);
 $('rclr').addEventListener('click',()=>{for(const id of ['r_g','r_w','r_t','r_m','r_y1','r_y2','r_v','r_r'])$(id).value='';rCount();$('rres').innerHTML='';$('rgo').textContent='Losuj'});
+fetch('meta.json',{cache:'no-cache'}).then(r=>r.json()).then(m=>{if(m.oceny)$('ocdate').textContent='Oceny IMDb, Metacritic i Rotten Tomatoes z dnia '+new Date(m.oceny).toLocaleDateString('pl-PL',{day:'numeric',month:'long',year:'numeric'})+'.'}).catch(()=>{});
 fetch('filmy.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{setData(d,BUILT_LABEL);rInit()}).catch(()=>{$('verdict').textContent='Nie udało się wczytać listy filmów. Odśwież stronę.'});
 }
 </script>

@@ -9,3 +9,19 @@ body:
       placeholder: np. Diuna
     validations:
       required: true
+  - type: input
+    attributes:
+      label: Rok produkcji
+      description: Tak jak na stronie. Odróżnia filmy o tym samym tytule.
+      placeholder: np. 2021
+    validations:
+      required: true
+  - type: dropdown
+    attributes:
+      label: Nośnik (gdy macie kilka wydań)
+      options:
+        - obojętnie
+        - Blu-ray
+        - DVD
+        - Inne
+      default: 0

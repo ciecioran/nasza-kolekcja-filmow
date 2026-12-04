@@ -1,0 +1,11 @@
+name: Odśwież oceny
+description: Pobierz aktualne oceny IMDb, Metacritic i Rotten Tomatoes dla całej kolekcji.
+title: "Odśwież oceny"
+labels: ["odswiez-oceny"]
+body:
+  - type: dropdown
+    attributes:
+      label: Co odświeżyć
+      options:
+        - Oceny wszystkich filmów
+      default: 0

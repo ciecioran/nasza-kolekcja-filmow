@@ -1,4 +1,4 @@
-name: Dodaj / usuń film
+name: Dodaj / usuń film, odśwież oceny
 
 on:
   issues:
@@ -14,10 +14,10 @@ concurrency:
 
 jobs:
   kolekcja:
-    # tylko właściciel repozytorium i współpracownicy, nie obce osoby
+    # zgłoszenia tylko od właściciela repozytorium i współpracowników
     if: >-
       (github.event.issue.author_association == 'OWNER' || github.event.issue.author_association == 'COLLABORATOR' || github.event.issue.author_association == 'MEMBER') &&
-      (contains(github.event.issue.labels.*.name, 'dodaj-film') || contains(github.event.issue.labels.*.name, 'usun-film'))
+      (contains(github.event.issue.labels.*.name, 'dodaj-film') || contains(github.event.issue.labels.*.name, 'usun-film') || contains(github.event.issue.labels.*.name, 'odswiez-oceny'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +41,6 @@ jobs:
           python3 .github/scripts/excel.py
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add filmy.json kolekcja.xlsx p
-          git commit -m "Kolekcja: zmiana ze zgłoszenia #${{ github.event.issue.number }}"
+          git add filmy.json kolekcja.xlsx meta.json p
+          git diff --cached --quiet || git commit -m "Kolekcja: zmiana ze zgłoszenia #${{ github.event.issue.number }}"
           git push

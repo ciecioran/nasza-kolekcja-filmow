@@ -47,7 +47,10 @@ def gh(method, path, body=None):
 
 
 def reply(text, close=False):
-    n = os.environ['ISSUE_NUMBER']
+    n = os.environ.get('ISSUE_NUMBER')
+    if not n:
+        print(text)
+        return
     gh('POST', 'issues/%s/comments' % n, {'body': text})
     if close:
         gh('PATCH', 'issues/%s' % n, {'state': 'closed', 'state_reason': 'completed'})
@@ -279,14 +282,27 @@ def add(f):
 
 def remove(f):
     title = line(f.get('Tytuł (tak jak na stronie)', ''))
+    year = re.sub(r'\D', '', line(f.get('Rok produkcji', '')))[:4]
+    nos = line(f.get('Nośnik (gdy macie kilka wydań)', ''))
+    if nos not in ('Blu-ray', 'DVD', 'Inne'):
+        nos = ''
     d = load()
     nt = norm(title)
-    hits = [r for r in d if norm(r.get('pl')) == nt] or [r for r in d if norm(r.get('en')) == nt]
+    hits = [r for r in d if norm(r.get('pl')) == nt or norm(r.get('en')) == nt]
+    if year:
+        hits = [r for r in hits if str(r.get('y')) == year]
+    if nos:
+        hits = [r for r in hits if r.get('n') == nos]
     if len(hits) != 1:
-        cand = [r['pl'] for r in d if nt and nt in norm(r.get('pl', '') + ' ' + r.get('en', ''))][:10]
-        msg = 'Nie znalazłem dokładnie jednego tytułu „%s”.' % title
-        if cand:
-            msg += ' Pasujące: ' + '; '.join('„%s”' % c for c in cand) + '. Popraw tytuł w zgłoszeniu (edytuj je).'
+        if len(hits) > 1:
+            msg = 'Pasuje kilka pozycji: ' + '; '.join('„%s” (%s, %s)' % (r['pl'], r.get('y', ''), r.get('n', '')) for r in hits)
+            msg += '. Wybierz nośnik w zgłoszeniu (edytuj je), a spróbuję jeszcze raz.'
+        else:
+            cand = [r for r in d if nt and nt in norm(r.get('pl', '') + ' ' + r.get('en', ''))][:10]
+            msg = 'Nie znalazłem „%s”%s.' % (title, ' z roku %s' % year if year else '')
+            if cand:
+                msg += ' Podobne: ' + '; '.join('„%s” (%s, %s)' % (r['pl'], r.get('y', ''), r.get('n', '')) for r in cand) + '.'
+            msg += ' Popraw tytuł albo rok w zgłoszeniu (edytuj je).'
         reply(msg)
         return False
     r = hits[0]
@@ -296,11 +312,75 @@ def remove(f):
     return True
 
 
+def refresh():
+    """Odświeża oceny z OMDb i pobiera plakaty, które były tylko linkami."""
+    import datetime
+    if not OMDB_KEY:
+        reply('Brakuje klucza OMDb w ustawieniach repozytorium (sekret OMDB_KEY).')
+        return False
+    d = load()
+    seen, changed, errors, posters = {}, [], 0, 0
+    for r in d:
+        tt = r.get('tt')
+        if not tt:
+            continue
+        if tt not in seen:
+            try:
+                seen[tt] = json.loads(get('https://www.omdbapi.com/', {'i': tt, 'apikey': OMDB_KEY}))
+            except Exception as e:
+                print('OMDb', tt, e)
+                seen[tt] = None
+                errors += 1
+        o = seen[tt]
+        if not o or o.get('Response') == 'False':
+            continue
+        new = {}
+        if o.get('imdbRating') not in (None, 'N/A'):
+            new['ir'] = o['imdbRating']
+        if o.get('Metascore') not in (None, 'N/A'):
+            new['mc'] = o['Metascore']
+        for x in o.get('Ratings', []):
+            if x.get('Source') == 'Rotten Tomatoes':
+                new['rt'] = x['Value']
+        old_ir = r.get('ir')
+        for k, v in new.items():
+            r[k] = v
+        if old_ir and new.get('ir') and old_ir != new['ir']:
+            changed.append('%s: %s → %s' % (r['pl'], old_ir, new['ir']))
+        pu = r.get('pu', '')
+        if pu.startswith('http'):
+            try:
+                img = get(pu)
+                with open(os.path.join(ROOT, 'p', tt + '.jpg'), 'wb') as fh:
+                    fh.write(img)
+                r.pop('pu')
+                r['p'] = 1
+                posters += 1
+            except Exception as e:
+                print('plakat', tt, e)
+    save(d)
+    with open(os.path.join(ROOT, 'meta.json'), 'w') as fh:
+        json.dump({'oceny': datetime.date.today().isoformat()}, fh)
+    msg = ['Oceny odświeżone dla %d tytułów.' % len(seen)]
+    if changed:
+        msg.append('Zmieniona ocena IMDb (%d): ' % len(changed) + '; '.join(changed[:40]) + (' …' if len(changed) > 40 else ''))
+    else:
+        msg.append('Żadna ocena IMDb się nie zmieniła.')
+    if posters:
+        msg.append('Pobrane plakaty: %d.' % posters)
+    if errors:
+        msg.append('Nie udało się pobrać: %d (spróbuję następnym razem).' % errors)
+    reply('\n\n'.join(msg), close=True)
+    return True
+
+
 def main():
     labels = os.environ.get('ISSUE_LABELS', '')
     f = form(os.environ.get('ISSUE_BODY', ''))
     try:
-        if 'usun-film' in labels:
+        if os.environ.get('MODE') == 'refresh' or 'odswiez-oceny' in labels:
+            ok = refresh()
+        elif 'usun-film' in labels:
             ok = remove(f)
         elif 'dodaj-film' in labels:
             if not TMDB_KEY:
