@@ -102,9 +102,16 @@ dt{color:var(--mute);font-size:15px}dd{margin:0;font-weight:500}
 .th{flex:none;display:block;width:var(--w,48px);aspect-ratio:2/3;border-radius:6px;object-fit:cover;background:var(--line);box-shadow:0 2px 6px rgba(0,0,0,.18)}
 div.th{display:grid;place-items:center;color:#fff;font:800 18px Archivo,sans-serif;background:var(--inne)}div.th.br{background:var(--br)}div.th.dvd{background:var(--dvd)}
 .tcell{display:flex;align-items:center;gap:12px}
+.mlist,.msort{display:none}
+.mi{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:start;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--inne);border-radius:12px;padding:12px;cursor:pointer}
+.mi[data-n="Blu-ray"]{border-left-color:var(--br)}.mi[data-n="DVD"]{border-left-color:var(--dvd)}
+.mi .mt{font:700 17px/1.25 Archivo,sans-serif}.mi .ms{color:var(--mute);font-size:14px;line-height:1.4;margin-top:2px}
+.mi .mb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.star{font-weight:700;font-size:13px;padding:3px 9px;border-radius:99px;background:#f5c518;color:#111;white-space:nowrap}
 .x{position:absolute;top:10px;right:10px;width:44px;height:44px;border:0;border-radius:10px;background:var(--bg);color:var(--ink);font-size:22px;cursor:pointer}
 .dwrap{position:relative}
-@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}
+@media(max-width:600px){table.stack{display:none}.mlist{display:grid;gap:10px}.msort{display:flex;align-items:center;gap:10px;margin:0 0 12px;color:var(--mute)}.msort select{flex:1}
+  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}
   .stack td.t-cell{padding-inline-start:0}.stack td.t-cell::before{display:none}
   .disc{grid-template-columns:auto minmax(0,1fr)}.meta{grid-column:2;justify-content:flex-start}
   .card{grid-template-columns:1fr;padding:20px}.cover{max-width:200px}}
@@ -148,6 +155,11 @@ div.th{display:grid;place-items:center;color:#fff;font:800 18px Archivo,sans-ser
           <button class="chip" id="clrf" type="button">Wyczyść filtry</button>
         </div>
       </div>
+      <div class="msort"><label for="ms">Sortuj</label><select id="ms">
+  <option value="pl|1">Tytuł PL A–Z</option><option value="pl|-1">Tytuł PL Z–A</option><option value="en|1">Tytuł oryginalny A–Z</option>
+  <option value="dir|1">Reżyser A–Z</option><option value="g|1">Gatunek A–Z</option><option value="y|-1">Rok: najnowsze</option><option value="y|1">Rok: najstarsze</option>
+  <option value="ir|-1">Ocena IMDb: najwyższe</option><option value="ir|1">Ocena IMDb: najniższe</option></select></div>
+      <div class="mlist" id="mlist"></div>
       <table class="stack">
         <thead><tr id="heads"></tr></thead>
         <tbody id="rows"></tbody>
@@ -247,6 +259,13 @@ function list(){
   heads();
   const c=k=>data.filter(f=>f.n===k||f.t===k).length;
   $('stats').textContent=(rows.length<data.length?`Pokazano ${rows.length} z `:'')+`${data.length} tytułów · ${c('Film')} filmów, ${c('Serial')} seriali · Blu-ray ${c('Blu-ray')} · DVD ${c('DVD')}`;
+  $('mlist').innerHTML=rows.length?rows.map(f=>`<button class="mi" data-i="${f.i}" data-n="${esc(f.n)}">${thumb(f,64)}<span>
+    <span class="mt">${esc(f.pl)}</span>
+    <span class="ms" style="display:block">${esc([f.en&&norm(f.en)!==norm(f.pl)?f.en:'',f.y].filter(Boolean).join(' · '))}</span>
+    ${f.dir?`<span class="ms" style="display:block">${esc(f.dir)}</span>`:''}
+    <span class="mb"><span class="tag n ${nClass(f.n)}">${esc(f.n||'?')}</span>${f.ir?`<span class="star">IMDb ${esc(f.ir)}</span>`:''}${ver(f).map(v=>`<span class="tag on">${v}</span>`).join('')}</span>
+    ${f.g?`<span class="ms" style="display:block;margin-top:6px">${esc(f.g)}</span>`:''}</span></button>`).join(''):'<p class="empty">Brak tytułów dla tych filtrów.</p>';
+  if($('ms').querySelector(`option[value="${sk}|${sd}"]`))$('ms').value=`${sk}|${sd}`;
   $('rows').innerHTML=rows.length?rows.map(f=>`<tr data-i="${f.i}"><td class="t-cell"><button class="lnk tcell">${thumb(f,36)}<strong>${esc(f.pl)}</strong></button></td><td>${esc(f.en)}</td><td>${esc(f.dir)}</td><td>${esc(f.g)}</td><td class="num">${esc(f.y)}</td>
     <td><span class="tag n ${nClass(f.n)}">${esc(f.n||'?')}</span></td><td>${esc(ver(f).join(', '))}</td><td class="num">${f.tt?`<a href="${esc(imdbUrl(f))}" target="_blank" rel="noopener">${esc(f.ir||'—')} ↗</a>`:''}</td></tr>`).join('')
     :'<tr><td colspan="8" class="empty">Brak tytułów dla tych filtrów.</td></tr>';
@@ -283,6 +302,7 @@ $('filters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');i
   for(const x of $('filters').children)x.setAttribute('aria-pressed',x===b);list()});
 $('typ').addEventListener('change',e=>{typ=e.target.value;list()});
 $('heads').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;const k=b.dataset.s;if(k===sk)sd=-sd;else{sk=k;sd=NUM[k]?-1:1}list()});
+$('ms').addEventListener('change',e=>{const [k,d]=e.target.value.split('|');sk=k;sd=+d;list()});
 $('gat').addEventListener('change',e=>{gat=e.target.value;list()});
 function ylabel(){const a=[...ysel].sort((x,y)=>y-x);$('yb').textContent=!a.length?'Rok: wszystkie':a.length<=3?'Rok: '+a.join(', '):`Rok: ${a.length} wybrane`;
   if(a.length)$('yb').dataset.on='';else delete $('yb').dataset.on}
