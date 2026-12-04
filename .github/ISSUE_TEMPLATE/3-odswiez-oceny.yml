@@ -1,5 +1,5 @@
 name: Odśwież oceny
-description: Pobierz aktualne oceny IMDb, Metacritic i Rotten Tomatoes dla całej kolekcji.
+description: Pobierz aktualne oceny IMDb, Metacritic i Rotten Tomatoes i sprawdź zwiastuny. Dzieje się też samo 1. dnia każdego miesiąca.
 title: "Odśwież oceny"
 labels: ["odswiez-oceny"]
 body:

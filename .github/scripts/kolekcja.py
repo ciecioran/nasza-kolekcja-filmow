@@ -6,7 +6,7 @@ Uruchamiane przez GitHub Actions. Zmienne środowiskowe:
   OMDB_KEY  - klucz OMDb (opcjonalnie: oceny IMDb/Metacritic/RT)
   GITHUB_TOKEN, GITHUB_REPOSITORY, ISSUE_NUMBER, ISSUE_BODY, ISSUE_LABELS
 """
-import json, os, re, sys, unicodedata, urllib.parse, urllib.request
+import json, os, re, sys, unicodedata, urllib.error, urllib.parse, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DATA = os.path.join(ROOT, 'filmy.json')
@@ -312,6 +312,61 @@ def remove(f):
     return True
 
 
+def yt_ok(key):
+    """Czy film na YouTube istnieje i da się go osadzić na stronie."""
+    try:
+        get('https://www.youtube.com/oembed', {'url': 'https://www.youtube.com/watch?v=' + key, 'format': 'json'})
+        return True
+    except urllib.error.HTTPError as e:
+        return e.code not in (400, 401, 403, 404)  # inne błędy: nie ruszamy
+    except Exception:
+        return True
+
+
+def trailers_for(tt):
+    """Zwiastuny z TMDB dla tytułu (od najlepszego): lista (klucz, język)."""
+    f = tmdb('find/' + tt, external_source='imdb_id')
+    if f.get('tv_results') and not f.get('movie_results'):
+        kind, tid = 'tv', f['tv_results'][0]['id']
+    elif f.get('movie_results'):
+        kind, tid = 'movie', f['movie_results'][0]['id']
+    else:
+        return []
+    v = tmdb('%s/%s/videos' % (kind, tid), include_video_language='pl,en,null')
+    vids = [x for x in v.get('results', []) if x.get('site') == 'YouTube' and x.get('type') in ('Trailer', 'Teaser')]
+    vids.sort(key=lambda x: -((100 if x.get('iso_639_1') == 'pl' else 50 if x.get('iso_639_1') == 'en' else 0) +
+                              (20 if x['type'] == 'Trailer' else 10) + (5 if x.get('official') else 0)))
+    return [(x['key'], x.get('iso_639_1') or '') for x in vids]
+
+
+def check_trailers(d):
+    """Sprawdza zwiastuny; niedziałające podmienia, brakujące próbuje znaleźć."""
+    fixed, removed, found = [], [], []
+    cache = {}
+    for r in d:
+        tt = r.get('tt')
+        key = r.get('tr')
+        if key and yt_ok(key):
+            continue
+        if not tt or not TMDB_KEY:
+            continue
+        try:
+            if tt not in cache:
+                cache[tt] = trailers_for(tt)
+            new = next(((k, l) for k, l in cache[tt] if k != key and yt_ok(k)), None)
+        except Exception as e:
+            print('TMDB', tt, e)
+            continue
+        if new:
+            r['tr'], r['trl'] = new
+            (fixed if key else found).append(r['pl'])
+        elif key:
+            r.pop('tr', None)
+            r.pop('trl', None)
+            removed.append(r['pl'])
+    return fixed, removed, found
+
+
 def refresh():
     """Odświeża oceny z OMDb i pobiera plakaty, które były tylko linkami."""
     import datetime
@@ -358,6 +413,7 @@ def refresh():
                 posters += 1
             except Exception as e:
                 print('plakat', tt, e)
+    fixed, removed, found = check_trailers(d)
     save(d)
     with open(os.path.join(ROOT, 'meta.json'), 'w') as fh:
         json.dump({'oceny': datetime.date.today().isoformat()}, fh)
@@ -368,6 +424,14 @@ def refresh():
         msg.append('Żadna ocena IMDb się nie zmieniła.')
     if posters:
         msg.append('Pobrane plakaty: %d.' % posters)
+    if fixed:
+        msg.append('Podmienione zwiastuny, bo stare przestały działać (%d): ' % len(fixed) + '; '.join(fixed))
+    if found:
+        msg.append('Nowe zwiastuny dla tytułów, które ich nie miały (%d): ' % len(found) + '; '.join(found))
+    if removed:
+        msg.append('Zwiastun przestał działać i nie ma zastępstwa (%d): ' % len(removed) + '; '.join(removed))
+    if not (fixed or found or removed):
+        msg.append('Wszystkie zwiastuny działają.')
     if errors:
         msg.append('Nie udało się pobrać: %d (spróbuję następnym razem).' % errors)
     reply('\n\n'.join(msg), close=True)
