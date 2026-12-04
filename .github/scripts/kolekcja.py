@@ -344,6 +344,8 @@ def check_trailers(d):
     fixed, removed, found = [], [], []
     cache = {}
     for r in d:
+        if r.get('trm'):  # zwiastun dodany ręcznie: nie ruszamy
+            continue
         tt = r.get('tt')
         key = r.get('tr')
         if key and yt_ok(key):
