@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<script>try{const t=localStorage.getItem("motyw");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>Nasza kolekcja filmów</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -82,8 +83,9 @@ dt{color:var(--mute);font-size:15px}dd{margin:0;font-weight:500}
 .links{display:flex;flex-wrap:wrap;gap:10px}
 .btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;font-weight:700;text-decoration:none;color:#fff;background:var(--ink)}
 .btn.fw{background:#f5c518;color:#111}.btn.tr{background:#e5483c;border:0;font:inherit;font-weight:700;cursor:pointer}.links{display:flex;flex-wrap:wrap;gap:10px}
-.seas{margin:4px 0 16px}.seasum{font-weight:700;margin:0 0 8px}.st{border-collapse:collapse;font-size:14px;width:100%;max-width:460px}.st th,.st td{padding:5px 10px 5px 0;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}.st th{color:var(--mute);font-weight:600;font-size:12px}
-@media (max-width:600px){.st{font-size:13px}.st th,.st td{padding:5px 6px 5px 0}}
+.toprow .src{margin:0}.toprow{margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px}.thm{border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font:600 13px Inter,sans-serif;padding:6px 12px;border-radius:999px;cursor:pointer;min-height:34px}.thm:hover{background:rgba(255,255,255,.22)}
+.seas{margin:4px 0 18px}.seasum{font-weight:700;margin:0 0 10px}.stw{border:1px solid var(--line);border-radius:10px;overflow:hidden;max-width:480px}.st{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}.st th,.st td{padding:9px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;background:none}.st th{background:light-dark(#eef2f8,#18223a);color:var(--mute);font-weight:600;font-size:12px}.st tbody tr{cursor:default}.st tbody tr:hover td{background:none}.st tbody tr:last-child td{border-bottom:0}.st .r{text-align:right}.st .sm{display:none}
+@media (max-width:600px){.stw{overflow-x:auto}.st{font-size:13px}.st th,.st td{padding:8px 7px}.st .lg{display:none}.st .sm{display:inline}.st th:first-child,.st td:first-child{padding-left:12px}.st th:last-child,.st td:last-child{padding-right:12px}}
 .trw{margin-top:4px;aspect-ratio:16/9;width:100%;border-radius:10px;overflow:hidden;background:#000}.trw iframe{width:100%;height:100%;border:0;display:block}.trn{color:var(--mute);font-size:13px;margin:6px 0 0}.btn.im{background:#e8a700;color:#111}.btn.fw{background:#ffc200}
 .poster{width:100%;height:auto;aspect-ratio:200/296;object-fit:cover;border-radius:10px;box-shadow:0 14px 30px rgba(0,0,0,.3);background:var(--line)}
 .scores{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}.sc{min-width:96px;padding:10px 14px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}.sc b{display:block;font:800 26px/1 Archivo,sans-serif;font-variant-numeric:tabular-nums}.sc span{font-size:13px;color:var(--mute)}
@@ -128,7 +130,7 @@ div.th{display:grid;place-items:center;color:#fff;font:800 18px Archivo,sans-ser
 <body>
 <header class="band">
   <div class="wrap">
-    <span class="src" id="src"></span>
+    <div class="toprow"><span class="src" id="src"></span><button class="thm" id="thm" type="button" aria-label="Zmień motyw"></button></div>
     <h1>Czy mamy ten film?</h1>
     <p class="sub">Szukaj po tytule polskim, oryginalnym albo po reżyserze. Literówki, wielkość liter i polskie znaki nie przeszkadzają.</p>
     <div class="search">
@@ -232,8 +234,9 @@ const ageB=f=>ageL(f)?`<span class="age ${ageC(f)}" title="${esc(SRC[f.as]||'')}
 const ver=f=>[yes(f.o)?'oryginał PL':'',yes(f.s)?'napisy':'',yes(f.l)?'lektor':'',yes(f.d)?'dubbing':''].filter(Boolean);
 const tags=f=>`<span class="tag n ${nClass(f.n)}">${esc(f.n||'?')}</span>`+ver(f).map(v=>`<span class="tag on">${v}</span>`).join('');
 const hm=m=>{m=+m;if(!m)return '';const g=Math.floor(m/60),r=m%60;return g?`${g} godz.${r?' '+r+' min':''}`:`${r} min`};
+const hmk=m=>{m=+m;if(!m)return '';const g=Math.floor(m/60),r=m%60;return g?`${g} h${r?' '+r+' min':''}`:`${r} min`};
 const odc=n=>n===1?'odcinek':(n%10>=2&&n%10<=4&&(n%100<12||n%100>14))?'odcinki':'odcinków';
-const sezTab=f=>{const ss=f.ss||[];if(!ss.length)return '';const E=ss.reduce((a,s)=>a+s[1],0),T=ss.reduce((a,s)=>a+s[3],0);return `<div class="seas"><p class="seasum">${ss.length>1?ss.length+(ss.length<5?' sezony':' sezonów')+' · ':''}${E} ${odc(E)}${T?' · razem ok. '+hm(T):''}</p><table class="st"><thead><tr><th>Sezon</th><th>Rok</th><th>Odcinki</th><th>Odcinek</th><th>Razem</th></tr></thead><tbody>${ss.map(s=>`<tr><td>${s[0]}</td><td>${esc(s[4]||'')}</td><td>${s[1]}</td><td>${s[2]?'ok. '+s[2]+' min':''}</td><td>${hm(s[3])}</td></tr>`).join('')}</tbody></table></div>`};
+const sezTab=f=>{const ss=f.ss||[];if(!ss.length)return '';const E=ss.reduce((a,s)=>a+s[1],0),T=ss.reduce((a,s)=>a+s[3],0);return `<div class="seas"><p class="seasum">${ss.length>1?ss.length+(ss.length<5?' sezony':' sezonów')+' · ':''}${E} ${odc(E)}${T?' · razem ok. '+hm(T):''}</p><div class="stw"><table class="st"><thead><tr><th>Sezon</th><th>Rok</th><th class="r"><span class="lg">Odcinki</span><span class="sm">Odc.</span></th><th class="r"><span class="lg">Śr. odcinek</span><span class="sm">Śr.</span></th><th class="r">Razem</th></tr></thead><tbody>${ss.map(s=>`<tr><td>${s[0]}</td><td>${esc(s[4]||'')}</td><td class="r">${s[1]}</td><td class="r">${s[2]?s[2]+' min':''}</td><td class="r">${hmk(s[3])}</td></tr>`).join('')}</tbody></table></div></div>`};
 const psrc=f=>f.pu||`p/${f.tt}.jpg`;
 const thumb=(f,w)=>f.p&&f.tt?`<img class="th" style="--w:${w}px" src="${esc(psrc(f))}" alt="" loading="lazy" width="${w}" height="${Math.round(w*1.5)}">`:`<div class="th ${nClass(f.n)}" style="--w:${w}px" aria-hidden="true">${esc(String(f.pl||'?').trim()[0]||'?')}</div>`;
 const plural=n=>`Mamy ${n} `+(n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'pasujące tytuły':'pasujących tytułów');
@@ -306,6 +309,11 @@ document.addEventListener('click',e=>{
   if(e.target.closest('a')) return;
   const el=e.target.closest('[data-i]'); if(el) open(+el.dataset.i);
 });
+
+const THM=[['','Motyw: auto'],['light','Motyw: jasny'],['dark','Motyw: ciemny']];
+function thmShow(){const t=document.documentElement.dataset.theme||'';const i=THM.findIndex(x=>x[0]===t);$('thm').textContent=THM[i<0?0:i][1];$('thm').title='Motyw strony: kliknij, aby zmienić'}
+$('thm').addEventListener('click',()=>{const t=document.documentElement.dataset.theme||'';const n=THM[(THM.findIndex(x=>x[0]===t)+1)%3][0];if(n)document.documentElement.dataset.theme=n;else delete document.documentElement.dataset.theme;try{n?localStorage.setItem('motyw',n):localStorage.removeItem('motyw')}catch(e){}thmShow()});
+thmShow();
 $('x').addEventListener('click',()=>$('dlg').close());
 $('dlg').addEventListener('close',()=>{const b=$('trbox');if(b)b.innerHTML=''});
 $('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlg').close()});
