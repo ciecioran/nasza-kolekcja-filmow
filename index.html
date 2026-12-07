@@ -254,7 +254,7 @@ function hl(text,words){
 }
 const ageL=f=>f.age==null||f.age===''?'':f.age===0?'Bez ograniczeń':f.age+'+';
 const ageC=f=>f.age<=7?'ok':f.age<=13?'mid':'adult';
-const SRC={PL:'polskie oznaczenie',DE:'brak polskiego, oznaczenie niemieckie (FSK)',UK:'brak polskiego, oznaczenie brytyjskie (BBFC)'};
+const SRC={PL:'polskie oznaczenie',DE:'brak polskiego, oznaczenie niemieckie (FSK)',UK:'brak polskiego, oznaczenie brytyjskie (BBFC)',WL:'nasze oznaczenie'};
 const ageB=f=>ageL(f)?`<span class="age ${ageC(f)}" title="${esc(SRC[f.as]||'')}">${ageL(f)}</span>`:'';
 const ver=f=>[yes(f.o)?'oryginał PL':'',yes(f.s)?'napisy':'',yes(f.l)?'lektor':'',yes(f.d)?'dubbing':''].filter(Boolean);
 const tags=f=>`<span class="tag n ${nClass(f.n)}">${esc(f.n||'?')}</span>`+ver(f).map(v=>`<span class="tag on">${v}</span>`).join('');
