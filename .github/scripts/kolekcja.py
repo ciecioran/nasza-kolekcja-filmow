@@ -142,7 +142,7 @@ def find(title, year, imdb):
     return best['media_type'], best['id']
 
 
-def add(f):
+def add(f, over=None):
     title = line(f.get('Tytuł', ''))
     year = re.sub(r'\D', '', line(f.get('Rok produkcji (jeśli wiesz)', '')))[:4]
     imdb = line(f.get('Link do IMDb (jeśli wiesz)', ''))
@@ -258,6 +258,8 @@ def add(f):
         rec['p'] = 1
         if not tt:
             rec['pu'] = 'p/%s.jpg' % pid
+    for k, v in (over or {}).items():
+        rec[k] = v  # wartości podane ręcznie (np. tytuł z okładki płyty) mają pierwszeństwo
     d = load()
     for r in d:
         if norm(r.get('pl')) == norm(rec['pl']) and r.get('n') == rec['n']:
@@ -440,11 +442,43 @@ def refresh():
     return True
 
 
+BULK = os.path.join(ROOT, '.github', 'do-dodania.json')
+
+
+def bulk():
+    """Dodaje hurtowo filmy z pliku .github/do-dodania.json (uruchamiane ręcznie, tryb „hurt”).
+
+    Każda pozycja: {"tytul", "rok", "imdb", "nosnik", "wersja": ["napisy", "lektor", "dubbing"],
+    "zmien": {pola nadpisujące, np. "pl": tytuł z okładki}}. Po przetworzeniu plik jest usuwany.
+    """
+    if not os.path.exists(BULK):
+        print('Brak pliku', BULK)
+        return False
+    with open(BULK, encoding='utf-8') as fh:
+        items = json.load(fh)
+    added = 0
+    for it in items:
+        f = {'Tytuł': it.get('tytul', ''), 'Rok produkcji (jeśli wiesz)': str(it.get('rok', '')),
+             'Link do IMDb (jeśli wiesz)': it.get('imdb', ''), 'Nośnik': it.get('nosnik', 'DVD'),
+             'Wersja polska': '\n'.join('- [X] ' + w for w in it.get('wersja', []))}
+        print('=== %s' % (it.get('tytul') or it.get('imdb')))
+        try:
+            if add(f, it.get('zmien')):
+                added += 1
+        except Exception as e:
+            print('BŁĄD:', e)
+    os.remove(BULK)
+    print('Dodano %d z %d.' % (added, len(items)))
+    return True
+
+
 def main():
     labels = os.environ.get('ISSUE_LABELS', '')
     f = form(os.environ.get('ISSUE_BODY', ''))
     try:
-        if os.environ.get('MODE') == 'refresh' or 'odswiez-oceny' in labels:
+        if os.environ.get('MODE') == 'bulk':
+            ok = bulk()
+        elif os.environ.get('MODE') == 'refresh' or 'odswiez-oceny' in labels:
             ok = refresh()
         elif 'usun-film' in labels:
             ok = remove(f)

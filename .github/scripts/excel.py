@@ -7,7 +7,7 @@ from openpyxl.utils import get_column_letter
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 d = json.load(open(os.path.join(ROOT, 'filmy.json'), encoding='utf-8'))
-SRC = {'PL': 'Polska', 'DE': 'Niemcy (FSK)', 'UK': 'Wielka Brytania (BBFC)'}
+SRC = {'PL': 'Polska', 'DE': 'Niemcy (FSK)', 'UK': 'Wielka Brytania (BBFC)', 'WL': 'Nasze oznaczenie'}
 cols = [('Reżyser/Twórca', 'dir', 28), ('Tytuł PL', 'pl', 40), ('Tytuł ENG/ORG', 'en', 40), ('Typ', 't', 9),
         ('Gatunek', 'g', 24), ('Rok', 'y', 7), ('Nośnik', 'n', 9), ('ORG PL', 'o', 8), ('Napisy PL', 's', 10),
         ('Lektor PL', 'l', 10), ('Dubbing PL', 'd', 11), ('IMDb', 'imdb', 38), ('Ocena IMDb', 'ir', 11),
