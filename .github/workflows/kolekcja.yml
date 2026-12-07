@@ -6,6 +6,12 @@ on:
   schedule:
     - cron: '17 4 1 * *'   # 1. dnia każdego miesiąca ok. 5:17 czasu polskiego: odświeżenie ocen
   workflow_dispatch:
+    inputs:
+      tryb:
+        description: 'odswiez = odśwież oceny, hurt = dodaj filmy z pliku .github/do-dodania.json'
+        type: choice
+        options: [odswiez, hurt]
+        default: odswiez
 
 permissions:
   contents: write
@@ -31,7 +37,7 @@ jobs:
       - name: Zmień kolekcję
         id: run
         env:
-          MODE: ${{ github.event_name != 'issues' && 'refresh' || '' }}
+          MODE: ${{ github.event_name == 'issues' && 'issue' || (inputs.tryb == 'hurt' && 'bulk' || 'refresh') }}
           TMDB_KEY: ${{ secrets.TMDB_KEY }}
           OMDB_KEY: ${{ secrets.OMDB_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -46,6 +52,6 @@ jobs:
           python3 .github/scripts/excel.py
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add filmy.json kolekcja.xlsx meta.json p
-          git diff --cached --quiet || git commit -m "Kolekcja: ${{ github.event_name == 'issues' && format('zmiana ze zgłoszenia #{0}', github.event.issue.number) || 'comiesięczne odświeżenie ocen' }}"
+          git add -A filmy.json kolekcja.xlsx meta.json p .github/do-dodania.json
+          git diff --cached --quiet || git commit -m "Kolekcja: ${{ github.event_name == 'issues' && format('zmiana ze zgłoszenia #{0}', github.event.issue.number) || (inputs.tryb == 'hurt' && 'hurtowe dodanie filmów' || 'comiesięczne odświeżenie ocen') }}"
           git push
