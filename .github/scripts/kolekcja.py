@@ -84,6 +84,13 @@ def load():
 
 
 def save(d):
+    # Nasze ręczne kategorie wiekowe (as == 'WL') są nienaruszalne: żaden automat ich nie nadpisuje.
+    if os.path.exists(DATA):
+        own = {(r.get('tt') or r.get('pl'), r.get('n')): (r.get('age'), r['as']) for r in load() if r.get('as') == 'WL'}
+        for r in d:
+            k = (r.get('tt') or r.get('pl'), r.get('n'))
+            if k in own:
+                r['age'], r['as'] = own[k]
     with open(DATA, 'w', encoding='utf-8') as f:
         f.write('[\n' + ',\n'.join(json.dumps(r, ensure_ascii=False) for r in d) + '\n]\n')
 
