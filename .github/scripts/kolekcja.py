@@ -149,6 +149,10 @@ def find(title, year, imdb):
     return best['media_type'], best['id']
 
 
+def imdb_only(t):
+    return bool(re.fullmatch(r'\s*(https?://\S*imdb\S*|tt\d+)\s*', t or ''))
+
+
 def add(f, over=None):
     title = line(f.get('Tytuł', ''))
     year = re.sub(r'\D', '', line(f.get('Rok produkcji (jeśli wiesz)', '')))[:4]
@@ -182,6 +186,10 @@ def add(f, over=None):
         rec['en'] = en.get('name') or pl.get('original_name')
         rec['t'] = 'Serial'
         rec['y'] = int((pl.get('first_air_date') or '0')[:4] or 0) or (int(year) if year else '')
+    # TMDB bez polskiego tłumaczenia zwraca tytuł oryginalny (np. grecki); wtedy bierzemy tytuł wpisany w zgłoszeniu
+    orig = pl.get('original_title') or pl.get('original_name') or ''
+    if title and not imdb_only(title) and rec['pl'] == orig and pl.get('original_language') != 'pl' and norm(title) != norm(orig):
+        rec['pl'] = title
     g = []
     for x in en.get('genres', []):
         for y in GENRES.get(x['name'], []):
