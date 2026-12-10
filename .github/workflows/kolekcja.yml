@@ -52,6 +52,8 @@ jobs:
           python3 .github/scripts/excel.py
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
-          git add -A filmy.json kolekcja.xlsx meta.json p .github/do-dodania.json
+          # .github zamiast .github/do-dodania.json: ten plik zwykle nie istnieje (fatal: pathspec)
+          git add -A filmy.json kolekcja.xlsx meta.json p .github
           git diff --cached --quiet || git commit -m "Kolekcja: ${{ github.event_name == 'issues' && format('zmiana ze zgłoszenia #{0}', github.event.issue.number) || (inputs.tryb == 'hurt' && 'hurtowe dodanie filmów' || 'comiesięczne odświeżenie ocen') }}"
+          git pull --rebase --quiet || true
           git push
